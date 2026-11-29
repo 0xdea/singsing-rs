@@ -23,7 +23,7 @@ Lint (CI runs with `-D warnings`, i.e. all warnings are errors):
 
 ```sh
 cargo fmt --all --check
-CARGO_BUILD_WARNINGS=deny cargo clippy --all-targets --workspace --locked -- -D warnings
+CARGO_BUILD_WARNINGS=deny cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
 Docs (CI treats rustdoc warnings as errors too):

@@ -52,7 +52,7 @@ jobs:
       - name: clippy
         env:
           CARGO_BUILD_WARNINGS: deny
-        run: cargo clippy --all-targets --workspace --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: install cargo-audit
         uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
