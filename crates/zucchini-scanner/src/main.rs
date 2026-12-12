@@ -191,7 +191,7 @@ fn write_banner() -> anyhow::Result<()> {
 fn write_banner_to(output: &mut impl Write) -> anyhow::Result<()> {
     write!(
         output,
-        "{PROGRAM} {VERSION} - {}\nCopyright (c) 2026 {AUTHORS}\n\n",
+        "{PROGRAM} {VERSION} - {}\nCopyright (c) 2026-2027 {AUTHORS}\n\n",
         DESCRIPTION.trim_end_matches('.')
     )
     .context("failed to write program banner")
@@ -532,7 +532,7 @@ mod tests {
         assert_eq!(
             String::from_utf8(output)?,
             format!(
-                "{PROGRAM} {VERSION} - {}\nCopyright (c) 2026 {AUTHORS}\n\n\
+                "{PROGRAM} {VERSION} - {}\nCopyright (c) 2026-2027 {AUTHORS}\n\n\
                 Scanning: 3 host/port pairs via eth0 (192.168.2.1)...\n\n\
                 Done: 3 host/port pairs scanned in 30.1 seconds\n",
                 DESCRIPTION.trim_end_matches('.')
