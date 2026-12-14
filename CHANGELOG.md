@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Print the scan target in `zucchini`'s scan summary and results heading.
 - Update project description and copyright notice.
 - Update dependencies.
 

@@ -84,11 +84,15 @@ mod tests {
             "the banner should be printed to stderr"
         );
         assert!(
-            stderr(&output).contains("Scanning: 1 host/port pairs via lo (127.0.0.1)"),
+            stderr(&output).lines().any(
+                |line| line == "Scanning: 1 host/port pairs on 127.0.0.1 via lo (127.0.0.1)..."
+            ),
             "the scan summary should be printed to stderr"
         );
         assert!(
-            stdout(&output).contains("Scan results:"),
+            stdout(&output)
+                .lines()
+                .any(|line| line == "Scan results for 127.0.0.1:"),
             "the results heading should be printed to stdout"
         );
         assert!(
@@ -120,7 +124,7 @@ mod tests {
             "the open port should be printed once live and once in the final results"
         );
         assert!(
-            stdout(&output).contains("\nScan results:\n"),
+            stdout(&output).contains("\nScan results for 127.0.0.1:\n"),
             "the results heading should follow the verbose lines"
         );
     }

@@ -106,7 +106,7 @@ Scan TCP port entries from `/etc/services` on one host, and wait only five secon
 zucchini -i eth0 -h 192.168.2.10 -t 5
 ```
 
-Progress statistics with a local date/time ETA are printed every minute for the first ten minutes, every ten minutes through the first hour, and every thirty minutes thereafter. Use `-v`/`--verbose` to additionally print responses as soon as they arrive. The complete sorted results are always printed under a separate `Scan results:` heading when the scan finishes.
+Progress statistics with a local date/time ETA are printed every minute for the first ten minutes, every ten minutes through the first hour, and every thirty minutes thereafter. Use `-v`/`--verbose` to additionally print responses as soon as they arrive. The complete sorted results are always printed under a separate `Scan results for <target>:` heading when the scan finishes, where `<target>` is the `-h`/`--host` argument as given, so the outputs of batch runs can be told apart. The scan summary printed to stderr when the scan starts names the target too. A scan that finds nothing prints nothing to stdout, so in batch runs only stderr records targets without results.
 
 Run `zucchini --help` for the complete command-line reference.
 

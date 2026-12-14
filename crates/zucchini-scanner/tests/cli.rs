@@ -148,7 +148,9 @@ mod tests {
         );
         assert!(stdout(&output).is_empty(), "stdout should be empty");
         assert!(
-            stderr(&output).contains("Scanning: 33422850 host/port pairs"),
+            stderr(&output).lines().any(|line| {
+                line.starts_with("Scanning: 33422850 host/port pairs on 192.168.2.0/23 via lo (")
+            }),
             "the scan summary should report the requested probe count"
         );
         assert!(

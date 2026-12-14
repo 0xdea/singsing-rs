@@ -46,23 +46,33 @@ const MAX_TIMEOUT_SECS: u64 = 5 * 60;
 
 /// IPv4 scan targets parsed from a `--host` argument.
 ///
-/// Wrapped in a newtype so clap treats a single `--host` occurrence as one
+/// Wrapped in a struct so clap treats a single `--host` occurrence as one
 /// parsed value rather than inferring multi-occurrence behavior from a bare
-/// `Vec<Ipv4Addr>` field type.
+/// `Vec<Ipv4Addr>` field type. The argument is also kept as typed, so the
+/// output can name the scan target.
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct Targets(Vec<Ipv4Addr>);
+struct Targets {
+    /// The `--host` argument as typed (e.g., `192.168.0.0/24`).
+    target: String,
+    /// The IPv4 addresses to scan.
+    hosts: Vec<Ipv4Addr>,
+}
 
 impl FromStr for Targets {
     type Err = TargetsError;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        parse_targets(input).map(Self)
+        Ok(Self {
+            target: input.to_owned(),
+            hosts: parse_targets(input)?,
+        })
     }
 }
 
 /// TCP ports parsed from a `--ports` argument.
 ///
-/// Wrapped in a newtype for the same reason as [`Targets`].
+/// Wrapped in a newtype so clap treats a single `--ports` occurrence as one
+/// parsed value, as with [`Targets`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Ports(Vec<Port>);
 
@@ -124,14 +134,14 @@ fn run() -> anyhow::Result<()> {
     write_banner()?;
 
     let args = Arguments::parse();
-    let Targets(host) = args.host;
+    let Targets { target, hosts } = args.host;
     let ports = args
         .ports
         .map(|Ports(ports)| ports)
         .map_or_else(|| ports_from_services("/etc/services"), Ok)?;
     let source = interface_ipv4(&args.interface)?;
 
-    let mut config = ScanConfig::new(host, ports, source);
+    let mut config = ScanConfig::new(hosts, ports, source);
     config.show_closed = args.closed;
     config.bandwidth_kib = args.bandwidth;
     config.timeout = Duration::from_secs(args.timeout);
@@ -141,7 +151,7 @@ fn run() -> anyhow::Result<()> {
         .len()
         .checked_mul(config.ports.len())
         .context("scan size overflow")?;
-    write_scan_summary(probes, &args.interface, source)?;
+    write_scan_summary(probes, &target, &args.interface, source)?;
 
     let started = Instant::now();
     let verbose = args.verbose;
@@ -159,11 +169,11 @@ fn run() -> anyhow::Result<()> {
     );
 
     match scan_result {
-        Ok(results) => write_results(&results)?,
+        Ok(results) => write_results(&target, &results)?,
         Err(error) => {
             if let ScanError::Incomplete(incomplete) = &error {
                 write_incomplete_summary(incomplete.probes_sent(), incomplete.total_probes())?;
-                write_results(incomplete.partial_results())?;
+                write_results(&target, incomplete.partial_results())?;
             }
             return Err(error.into());
         }
@@ -199,11 +209,16 @@ fn write_banner_to(output: &mut impl Write) -> anyhow::Result<()> {
 
 /// Writes the scan summary to stderr and flushes the output stream before the
 /// scan starts.
-fn write_scan_summary(probes: usize, interface: &str, source: Ipv4Addr) -> anyhow::Result<()> {
+fn write_scan_summary(
+    probes: usize,
+    target: &str,
+    interface: &str,
+    source: Ipv4Addr,
+) -> anyhow::Result<()> {
     let stderr = io::stderr();
     let mut output = stderr.lock();
 
-    write_scan_summary_to(&mut output, probes, interface, source)?;
+    write_scan_summary_to(&mut output, probes, target, interface, source)?;
     output.flush().context("failed to flush output stream")
 }
 
@@ -211,12 +226,13 @@ fn write_scan_summary(probes: usize, interface: &str, source: Ipv4Addr) -> anyho
 fn write_scan_summary_to(
     output: &mut impl Write,
     probes: usize,
+    target: &str,
     interface: &str,
     source: Ipv4Addr,
 ) -> anyhow::Result<()> {
     writeln!(
         output,
-        "Scanning: {probes} host/port pairs via {interface} ({source})..."
+        "Scanning: {probes} host/port pairs on {target} via {interface} ({source})..."
     )
     .context("failed to write scan summary")
 }
@@ -265,18 +281,24 @@ fn write_incomplete_summary_to(
     .context("failed to write incomplete scan summary")
 }
 
-/// Writes the results to stdout.
-fn write_results(results: &[ScanResult]) -> anyhow::Result<()> {
+/// Writes the results for the scan `target` to stdout.
+fn write_results(target: &str, results: &[ScanResult]) -> anyhow::Result<()> {
     let stdout = io::stdout();
     let mut output = stdout.lock();
 
-    write_results_to(&mut output, results)
+    write_results_to(&mut output, target, results)
 }
 
-/// Writes the results to the given output stream.
-fn write_results_to(output: &mut impl Write, results: &[ScanResult]) -> anyhow::Result<()> {
+/// Writes the results for the scan `target` to the given output stream, under a
+/// heading naming the target, so batch runs can tell their outputs apart.
+fn write_results_to(
+    output: &mut impl Write,
+    target: &str,
+    results: &[ScanResult],
+) -> anyhow::Result<()> {
     if !results.is_empty() {
-        writeln!(output, "\nScan results:").context("failed to write results heading")?;
+        writeln!(output, "\nScan results for {target}:")
+            .context("failed to write results heading")?;
     }
 
     for &result in results {
@@ -356,7 +378,10 @@ mod tests {
 
         assert_eq!(
             arguments.host,
-            Targets(vec!["127.0.0.1".parse()?]),
+            Targets {
+                target: "127.0.0.1".to_owned(),
+                hosts: vec!["127.0.0.1".parse()?],
+            },
             "`--host` should be parsed into targets"
         );
         assert_eq!(
@@ -404,7 +429,10 @@ mod tests {
 
         assert_eq!(
             arguments.host,
-            Targets(parse_targets("192.168.2.0/24")?),
+            Targets {
+                target: "192.168.2.0/24".to_owned(),
+                hosts: parse_targets("192.168.2.0/24")?,
+            },
             "`--host` should expand a CIDR into targets"
         );
         assert_eq!(
@@ -526,14 +554,20 @@ mod tests {
     fn formats_banner_scan_and_completion_summaries() -> anyhow::Result<()> {
         let mut output = Vec::new();
         write_banner_to(&mut output)?;
-        write_scan_summary_to(&mut output, 3, "eth0", "192.168.2.1".parse()?)?;
+        write_scan_summary_to(
+            &mut output,
+            3,
+            "192.168.2.0/30",
+            "eth0",
+            "192.168.2.1".parse()?,
+        )?;
         write_done_summary_to(&mut output, 3, 30.14)?;
 
         assert_eq!(
             String::from_utf8(output)?,
             format!(
                 "{PROGRAM} {VERSION} - {}\nCopyright (c) 2026-2027 {AUTHORS}\n\n\
-                Scanning: 3 host/port pairs via eth0 (192.168.2.1)...\n\n\
+                Scanning: 3 host/port pairs on 192.168.2.0/30 via eth0 (192.168.2.1)...\n\n\
                 Done: 3 host/port pairs scanned in 30.1 seconds\n",
                 DESCRIPTION.trim_end_matches('.')
             ),
@@ -560,18 +594,18 @@ mod tests {
         let open = ScanResult::new("172.16.100.2".parse()?, "443".parse()?, PortState::Open);
         let closed = ScanResult::new("172.16.100.3".parse()?, "80".parse()?, PortState::Closed);
         let mut output = Vec::new();
-        write_results_to(&mut output, &[])?;
+        write_results_to(&mut output, "172.16.100.0/24", &[])?;
         assert!(
             output.is_empty(),
             "no results should print nothing, not even the heading"
         );
 
-        write_results_to(&mut output, &[open, closed])?;
+        write_results_to(&mut output, "172.16.100.0/24", &[open, closed])?;
         assert_eq!(
             String::from_utf8(output)?,
             concat!(
                 "\n",
-                "Scan results:\n",
+                "Scan results for 172.16.100.0/24:\n",
                 "open 172.16.100.2:443\n",
                 "closed 172.16.100.3:80\n",
             ),
